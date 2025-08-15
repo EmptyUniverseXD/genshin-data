@@ -1,0 +1,100 @@
+-- genshin.sql
+-- Purpose: Store public, cited estimates about Genshin Impact player counts to compare across years.
+-- Notes:
+-- * Numbers below are from public estimates (not official HoYoverse disclosures unless specified).
+-- * Use the `sources` table to check where each number came from.
+-- * `metrics.value` uses millions where noted in `unit` (e.g., 'players', 'MAU (millions)').
+
+-- === Schema ===
+DROP TABLE IF EXISTS sources;
+DROP TABLE IF EXISTS metrics;
+
+CREATE TABLE sources (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  notes TEXT
+);
+
+CREATE TABLE metrics (
+  year INTEGER NOT NULL,
+  metric TEXT NOT NULL,        -- e.g., 'MAU', 'DAU_estimate', 'Cumulative Players', 'Downloads'
+  value REAL NOT NULL,         -- numeric value
+  unit TEXT NOT NULL,          -- e.g., 'players', 'MAU (millions)', 'DAU (millions)'
+  source_id INTEGER NOT NULL,  -- FK to sources.id
+  notes TEXT,
+  FOREIGN KEY (source_id) REFERENCES sources(id)
+);
+
+-- === Sources (add more as you find them) ===
+INSERT INTO sources (id, name, url, notes) VALUES
+  (1, 'Priori Data (players & downloads)', 'https://prioridata.com/data/genshin-impact-player-count/', 'Includes MAU averages and total downloads; figures are estimates.'),
+  (2, 'Business of Apps (users & revenue)', 'https://www.businessofapps.com/data/genshin-impact-statistics/', 'Aggregates from AppMagic / Sensor Tower / Statista; reports MAU peaks and trends.'),
+  (3, 'ActivePlayer.io (live/DAU estimate)', 'https://activeplayer.io/genshin-impact/', 'Unofficial model-based estimates; treat as approximate.'),
+  (4, 'PlayerAuctions (player count tracker)', 'https://www.playerauctions.com/player-count/genshin-impact/', 'Uses Google Trends–based model; approximate.'),
+  (5, 'GamerBraves (300M players report)', 'https://www.gamerbraves.com/genshin-impact-hits-300-million-players-60-are-male/', 'Reports data shared at 2025 Shanghai Top 10 Anime IP Selection Event (media coverage).');
+
+-- === Metrics (Players per year; add/adjust as you validate sources) ===
+
+-- 2020
+-- Priori Data mentions a peak of ~7.9 million users in Sep 2020 (interpreted as MAU).
+INSERT INTO metrics (year, metric, value, unit, source_id, notes) VALUES
+  (2020, 'MAU_peak', 7.9, 'MAU (millions)', 1, 'Peak in Sep 2020 per Priori Data.');
+
+-- 2022
+-- Business of Apps: Monthly active users peaked at ~11.3 million in 2022.
+INSERT INTO metrics (year, metric, value, unit, source_id, notes) VALUES
+  (2022, 'MAU_peak', 11.3, 'MAU (millions)', 2, 'Peak MAU in 2022 per Business of Apps.');
+
+-- 2022 (alternate estimate)
+-- Priori Data: average ~4.8 million MAU in 2022.
+INSERT INTO metrics (year, metric, value, unit, source_id, notes) VALUES
+  (2022, 'MAU_avg', 4.8, 'MAU (millions)', 1, 'Average MAU in 2022 per Priori Data.');
+
+-- 2025
+-- GamerBraves (event report): 300+ million individual players (cumulative) as of 2025.
+INSERT INTO metrics (year, metric, value, unit, source_id, notes) VALUES
+  (2025, 'Cumulative Players', 300.0, 'players (millions)', 5, 'Reported as 300M+ players worldwide.');
+
+-- Example DAU estimates (treat as rough)
+INSERT INTO metrics (year, metric, value, unit, source_id, notes) VALUES
+  (2025, 'DAU_estimate', 3.8, 'DAU (millions)', 3, 'ActivePlayer/other trackers vary; rough magnitude only.'),
+  (2025, 'DAU_estimate', 4.84, 'DAU (millions)', 4, 'PlayerAuctions daily estimate sample in July 2025; model-based.');
+
+-- === Example Queries ===
+
+-- 1) Compare MAU across years (taking peaks where present)
+-- SELECT year, metric, value, unit, s.name AS source
+-- FROM metrics m
+-- JOIN sources s ON s.id = m.source_id
+-- WHERE metric LIKE 'MAU%'
+-- ORDER BY year;
+
+-- 2) Get the latest cumulative players figure
+-- SELECT year, value, unit, s.name
+-- FROM metrics m
+-- JOIN sources s ON s.id = m.source_id
+-- WHERE metric = 'Cumulative Players'
+-- ORDER BY year DESC
+-- LIMIT 1;
+
+-- 3) See all metrics for a given year (e.g., 2022)
+-- SELECT metric, value, unit, s.name, m.notes
+-- FROM metrics m
+-- JOIN sources s ON s.id = m.source_id
+-- WHERE year = 2022
+-- ORDER BY metric;
+
+-- 4) Simple pivot-like view using aggregates (SQLite/MySQL compatible approach)
+-- SELECT year,
+--        MAX(CASE WHEN metric='MAU_peak' THEN value END) AS MAU_peak_millions,
+--        MAX(CASE WHEN metric='MAU_avg'  THEN value END) AS MAU_avg_millions,
+--        MAX(CASE WHEN metric='DAU_estimate' THEN value END) AS DAU_estimate_millions
+-- FROM metrics
+-- GROUP BY year
+-- ORDER BY year;
+
+-- To load in SQLite:
+--   sqlite3 genshin.db < genshin.sql
+-- To load in MySQL/MariaDB:
+--   mysql -u user -p database_name < genshin.sql
